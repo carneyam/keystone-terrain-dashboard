@@ -51,6 +51,7 @@ def clean_number(value):
 def parse_keystone_report(text):
     text = normalize_text(text)
 
+
     hn24 = extract_number(
         r"(\d+(?:\.\d+)?)\s*in\s*24\s*HOUR\s*SNOWFALL",
         text,
@@ -130,6 +131,51 @@ def infer_month_day_date(month_text, day_text, snapshot_date):
 
 def parse_onthesnow_report(text, snapshot_date):
     text = normalize_text(text)
+
+    recent_snow_match = re.search(
+        r"5-DAY TOTAL\s+"
+        r"(\d+(?:\.\d+)?)\s*[\"”]?"
+        r"(.*?)"
+        r"5-DAY FORECAST",
+        text,
+        re.IGNORECASE,
+    )
+
+    if not recent_snow_match:
+        raise RuntimeError(
+            "Could not find OnTheSnow recent snowfall section."
+        )
+
+    five_day_snow = clean_number(
+        float(recent_snow_match.group(1))
+    )
+
+    recent_snow_text = recent_snow_match.group(2)
+
+    # OnTheSnow currently renders recent snowfall like: 8"Today
+    # Support either number-before-label or label-before-number formats.
+    today_snow_match = re.search(
+        r"(\d+(?:\.\d+)?)\s*[\"”]\s*Today\b",
+        recent_snow_text,
+        re.IGNORECASE,
+    )
+
+    if not today_snow_match:
+        today_snow_match = re.search(
+            r"\bToday\b\s*"
+            r"(\d+(?:\.\d+)?)\s*[\"”]",
+            recent_snow_text,
+            re.IGNORECASE,
+        )
+
+    if not today_snow_match:
+        raise RuntimeError(
+            "Could not find OnTheSnow Today snowfall."
+        )
+
+    today_snow = clean_number(
+        float(today_snow_match.group(1))
+    )
 
     updated_match = re.search(
         r"Snow Report Last Updated:\s*"
@@ -213,6 +259,8 @@ def parse_onthesnow_report(text, snapshot_date):
         "lifts_total": lifts_total,
         "percent_open": percent_open,
         "base_depth": base_depth,
+        "today_snow": today_snow,
+        "five_day_snow": five_day_snow,
     }
 
 
@@ -326,6 +374,41 @@ def upsert_conditions(row):
 
     temp_file.replace(CONDITIONS_FILE)
 
+def calculate_season_to_date(
+    season,
+    snapshot_date,
+    today_hn24,
+):
+    total = 0
+
+    if CONDITIONS_FILE.exists():
+        with CONDITIONS_FILE.open(
+            "r",
+            newline="",
+            encoding="utf-8-sig",
+        ) as file:
+            reader = csv.DictReader(file)
+
+            for row in reader:
+                if row.get("season") != season:
+                    continue
+
+                if row.get("date") == snapshot_date.isoformat():
+                    continue
+
+                value = row.get("hn24", "").strip()
+
+                if value == "":
+                    continue
+
+                try:
+                    total += float(value)
+                except ValueError:
+                    continue
+
+    total += float(today_hn24)
+
+    return clean_number(total)
 
 def main():
     parser = argparse.ArgumentParser()
@@ -405,6 +488,16 @@ def main():
     )
 
     print(
+        f"Today's snow:     "
+        f"{onthesnow['today_snow']} in"
+    )
+
+    print(
+        f"5-day snow QA:    "
+        f"{onthesnow['five_day_snow']} in"
+    )
+
+    print(
         f"Reported acres:   "
         f"{onthesnow['reported_acres']}"
     )
@@ -445,13 +538,17 @@ def main():
         f"OnTheSnow acreage status: {acres_status}"
     )
 
+    season_to_date = calculate_season_to_date(
+        SEASON,
+        snapshot_date,
+        onthesnow["today_snow"],
+    )
+
     row = {
         "season": SEASON,
         "date": snapshot_date.isoformat(),
-        "hn24": keystone["hn24"],
-        "season_to_date": keystone[
-            "season_to_date"
-        ],
+        "hn24": onthesnow["today_snow"],
+        "season_to_date": season_to_date,
         "hs": keystone["hs"],
         "reported_acres": reported_acres,
     }
