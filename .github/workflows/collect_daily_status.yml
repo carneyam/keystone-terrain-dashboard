@@ -12,13 +12,6 @@ on:
       - "scripts/**"
       - "data/live_name_crosswalk.csv"
       - "requirements.txt"
-
-  schedule:
-    - cron: "7 6 * * *"
-      timezone: "America/Denver"
-
-    - cron: "07 9 * * *"
-      timezone: "America/Denver"
       
 permissions:
   contents: write
