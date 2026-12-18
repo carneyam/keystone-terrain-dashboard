@@ -184,9 +184,9 @@ def parse_onthesnow_report(text, snapshot_date):
     )
 
     acres_match = re.search(
-        r"ACRES\s+OPEN\s+([\d,]+)",
-        text,
-        re.IGNORECASE,
+    r"([\d,]+)\s+acres\s+open",
+    text,
+    re.IGNORECASE,
     )
 
     if not acres_match:
