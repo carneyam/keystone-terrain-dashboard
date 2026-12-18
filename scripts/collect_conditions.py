@@ -132,50 +132,38 @@ def infer_month_day_date(month_text, day_text, snapshot_date):
 def parse_onthesnow_report(text, snapshot_date):
     text = normalize_text(text)
 
-    recent_snow_match = re.search(
-        r"5-DAY TOTAL\s+"
-        r"(\d+(?:\.\d+)?)\s*[\"”]?"
-        r"(.*?)"
-        r"5-DAY FORECAST",
+    # Parse the explicit OnTheSnow 24-hour snowfall field.
+    # This is more robust than relying on the layout of a recent-snow card.
+    today_snow_match = re.search(
+        r'(\d+(?:\.\d+)?)\s*["”]\s*'
+        r'new snow in 24 hr',
         text,
         re.IGNORECASE,
     )
 
-    if not recent_snow_match:
-        raise RuntimeError(
-            "Could not find OnTheSnow recent snowfall section."
-        )
-
-    five_day_snow = clean_number(
-        float(recent_snow_match.group(1))
-    )
-
-    recent_snow_text = recent_snow_match.group(2)
-
-    # OnTheSnow currently renders recent snowfall like: 8"Today
-    # Support either number-before-label or label-before-number formats.
-    today_snow_match = re.search(
-        r"(\d+(?:\.\d+)?)\s*[\"”]\s*Today\b",
-        recent_snow_text,
-        re.IGNORECASE,
-    )
-
-    if not today_snow_match:
-        today_snow_match = re.search(
-            r"\bToday\b\s*"
-            r"(\d+(?:\.\d+)?)\s*[\"”]",
-            recent_snow_text,
-            re.IGNORECASE,
-        )
-
     if not today_snow_match:
         raise RuntimeError(
-            "Could not find OnTheSnow Today snowfall."
+            "Could not find OnTheSnow 24-hour snowfall."
         )
 
     today_snow = clean_number(
         float(today_snow_match.group(1))
     )
+
+    # Optional QA value from OnTheSnow.
+    seven_day_snow_match = re.search(
+        r'Last 7 days\s*'
+        r'(\d+(?:\.\d+)?)\s*["”]',
+        text,
+        re.IGNORECASE,
+    )
+
+    seven_day_snow = None
+
+    if seven_day_snow_match:
+        seven_day_snow = clean_number(
+            float(seven_day_snow_match.group(1))
+        )
 
     updated_match = re.search(
         r"Snow Report Last Updated:\s*"
@@ -260,7 +248,7 @@ def parse_onthesnow_report(text, snapshot_date):
         "percent_open": percent_open,
         "base_depth": base_depth,
         "today_snow": today_snow,
-        "five_day_snow": five_day_snow,
+        "seven_day_snow": seven_day_snow,
     }
 
 
@@ -492,10 +480,11 @@ def main():
         f"{onthesnow['today_snow']} in"
     )
 
-    print(
-        f"5-day snow QA:    "
-        f"{onthesnow['five_day_snow']} in"
-    )
+    if onthesnow["seven_day_snow"] is not None:
+        print(
+            f"7-day snow QA:    "
+            f"{onthesnow['seven_day_snow']} in"
+        )
 
     print(
         f"Reported acres:   "
