@@ -199,10 +199,9 @@ def parse_onthesnow_report(text, snapshot_date):
     )
 
     lifts_match = re.search(
-        r"LIFTS\s+OPEN\s+"
-        r"(\d+)\s*/\s*(\d+)",
-        text,
-        re.IGNORECASE,
+    r"(\d+)\s+of\s+(\d+)\s+lifts\s+open",
+    text,
+    re.IGNORECASE,
     )
 
     lifts_open = None
@@ -213,10 +212,10 @@ def parse_onthesnow_report(text, snapshot_date):
         lifts_total = int(lifts_match.group(2))
 
     percent_match = re.search(
-        r"PERCENT\s+OPEN\s+"
-        r"(\d+(?:\.\d+)?)\s*%",
-        text,
-        re.IGNORECASE,
+    r"runs\s+open\s*[·\-]?\s*"
+    r"(\d+(?:\.\d+)?)\s*%",
+    text,
+    re.IGNORECASE,
     )
 
     percent_open = None
